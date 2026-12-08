@@ -1,0 +1,44 @@
+{
+  "title": "将 ccgame 从 Godot 迁移到 FNA",
+  "body": "## AI回复\n\n将 ccgame 从 Godot 完整迁移到 FNA，保留 Godot 版本作为行为和性能对照。\n\n验收条件：\n\n- 游戏逻辑与行为保持原样，原有测试 100% 通过。迁移测试时不放宽断言、不跳过用例；关键路径以相同输入做 Godot 与 FNA 的对照验证。\n- 使用同一机器、等价发行构建、固定内容和输入进行可复现对测。在等价画质与工作量下，代表性场景达到至少 1.5× 性能，记录逐场景的帧时、吞吐和重复测量结果。\n- 按职责组织目录，让游戏逻辑、内容、编辑器、FNA 平台适配、测试与基准可从目录定位；核心逻辑不依赖平台表现层。\n- 迁移产物可以在没有 Godot 运行时的环境中启动和运行。",
+  "state": "OPEN",
+  "createdAt": "2026-12-07T13:39:55Z",
+  "updatedAt": "2026-12-07T14:00:39Z",
+  "closedAt": null,
+  "author": {
+    "login": "DPapyru"
+  },
+  "labels": {
+    "nodes": []
+  },
+  "milestone": null,
+  "userContentEdits": {
+    "nodes": []
+  },
+  "comments": {
+    "nodes": [
+      {
+        "id": "IC_kwDOVf3hE88AAAABvhS_2A",
+        "body": "## AI回复\n\nGodot 对照基线的入口已核对：\n\n- `Tools/gate.mjs` 实际执行 build、RuntimeTests、verify 和 complexity。它明确不执行地图及角色编辑器的独立测试，后者分别是 `Tests/Map/NativeMapTests.csproj` 和 `Tests/CharacterEditor/NativeCharacterTests.csproj`。还需保留 CI 中 production / diagnostics 两种架构检查，以及原有 Godot 场景审计的断言。\n- `Tools/update-draw-benchmark.mjs` 用于无窗口对照：对齐逻辑步数、Draw 执行数和帧发布数，再比较逻辑和绘制准备耗时。这个结果不代表实际 GPU 渲染提速。\n- 实际渲染可从 `Tools/perf-real-gpu.sh` 的 Playground 固定种子场景起步，含普通、静态及运动负载；以等价发行构建、相同分辨率、输入、预热和样本量，比较固定工作量的吞吐与 p95 帧时。保留逐场景的原始样本，垂直同步封顶的 FPS 不单独用于判定 1.5×。\n- `GameData` 是 Git 忽略的本地输入。两端应使用同一份经校验的数据副本，不把提取资源或基准输出提交到 Git。\n\n以上是入口和口径清点，尚无本轮测试或性能实测结果。",
+        "createdAt": "2026-12-07T13:46:26Z",
+        "author": {
+          "login": "DPapyru"
+        },
+        "userContentEdits": {
+          "nodes": []
+        }
+      },
+      {
+        "id": "IC_kwDOVf3hE88AAAABvhp0mw",
+        "body": "## AI回复\n\nGodot 集成分支基线（`6d6009e`，未修改源码或断言）：\n\n- `node Tools/gate.mjs` 四步全部通过；运行时 61,695 条断言、复杂度自测 4 条断言。\n- 独立地图测试通过 3,723 条断言；角色编辑器测试通过 35 条断言。\n- CI 的 production 与 diagnostics 构建和架构检查均通过。\n\n这些结果用于迁移后的对照，不代表 FNA 端通过，也不包含性能数据。",
+        "createdAt": "2026-12-07T14:00:39Z",
+        "author": {
+          "login": "DPapyru"
+        },
+        "userContentEdits": {
+          "nodes": []
+        }
+      }
+    ]
+  }
+}

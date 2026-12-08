@@ -719,5 +719,12 @@
     "state": "OPEN",
     "updatedAt": "2026-11-21T09:07:42Z",
     "file": "issues/152.json"
+  },
+  {
+    "number": 154,
+    "title": "将 ccgame 从 Godot 迁移到 FNA",
+    "state": "OPEN",
+    "updatedAt": "2026-12-07T14:00:39Z",
+    "file": "issues/154.json"
   }
 ]

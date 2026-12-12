@@ -10,10 +10,13 @@ public sealed class ConstraintService : IDisposable
     private const string HandGraph = "ropebonds.bound", HandClip = "bound", FootGraph = "ropebonds.legs", FootClip = "legs", QteGraph = "ropebonds.qte", QteClip = "qte";
     public static readonly string[] HandBones = MotionSkeleton.Bones.Where(name => name.StartsWith("HAND", StringComparison.Ordinal)).ToArray();
     public static readonly string[] FootBones = MotionSkeleton.Bones.Where(name => name.StartsWith("FOOT", StringComparison.Ordinal)).ToArray();
+    private readonly BoneLayer body = new("ropebonds.crawl");
     private readonly BoneLayer hands = new("ropebonds.hand"), feet = new("ropebonds.leg");
 
     public void Attach(ModContext context)
     {
+        body.Attach(context);
+        new Crawl(body).Attach(context);
         hands.Attach(context);
         feet.Attach(context);
     }
@@ -25,22 +28,35 @@ public sealed class ConstraintService : IDisposable
 
     public bool Bind(ActorContext actor, BindLayer layer, string graph, string clip) => Bind(actor, layer, graph, clip, null);
 
-    public bool Bind(ActorContext actor, BindLayer layer, string graph, string clip, NativePoseService.Snapshot? pose) =>
-        Bind(Layer(layer), Other(layer), actor, graph, clip, Bones(layer), pose);
+    public bool Bind(ActorContext actor, BindLayer layer, string graph, string clip, NativePoseService.Snapshot? pose)
+    {
+        if (!Bind(Layer(layer), Other(layer), actor, graph, clip, Bones(layer), pose)) return false;
+        if (layer == BindLayer.Feet && clip == FootClip)
+        {
+            body.Bind(actor, "ropebonds.crawl", "crawl", ["BODY_BOTTOM", "BODY_TOP", "HEAD"]);
+            actor.Write("HALFBINDED", 1);
+        }
+        return true;
+    }
 
     public bool BindQte(ActorContext actor) => Bind(hands, feet, actor, QteGraph, QteClip, MotionSkeleton.Bones, null);
 
-    public bool Release(ActorContext actor, BindLayer layer) => Layer(layer).Release(actor);
+    public bool Release(ActorContext actor, BindLayer layer)
+    {
+        if (layer == BindLayer.Feet) body.Release(actor);
+        return Layer(layer).Release(actor);
+    }
 
     public bool Release(ActorContext actor)
     {
         bool handsReleased = hands.Release(actor);
-        bool feetReleased = feet.Release(actor);
+        bool feetReleased = Release(actor, BindLayer.Feet);
         return handsReleased || feetReleased;
     }
 
     public void ReleaseAll()
     {
+        body.ReleaseAll();
         hands.ReleaseAll();
         feet.ReleaseAll();
     }

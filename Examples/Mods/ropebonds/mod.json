@@ -16,6 +16,7 @@
         "RopeBondsMod.cs",
         "Bind/BindLayer.cs",
         "Bind/BoneLayer.cs",
+        "Bind/Crawl.cs",
         "Bind/LegDrain.cs",
         "Bind/ConstraintService.cs",
         "Bind/BindProbe.cs",
@@ -27,6 +28,7 @@
       "ropebonds.demo": "maps/demo.map.json"
     },
     "motions": {
+      "ropebonds.crawl": "motions/crawl.motion.json",
       "ropebonds.bound": "motions/bound.motion.json",
       "ropebonds.legs": "motions/legs.motion.json",
       "ropebonds.legqte": "motions/legqte.motion.json",

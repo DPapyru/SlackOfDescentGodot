@@ -67,6 +67,8 @@ public sealed class BoneLayer(string prefix)
         entries.Clear();
     }
 
+    internal IEnumerable<ActorContext> Actors => entries.Values.Select(entry => entry.Actor);
+
     public bool Holds(int actorId) => entries.ContainsKey(actorId);
 
     public string? ClipId(int actorId) => entries.TryGetValue(actorId, out var entry) ? entry.Clip?.Id : null;
@@ -132,6 +134,7 @@ public sealed class BoneLayer(string prefix)
 
     private void Restore(Entry entry)
     {
+        if (entry.Clip?.Id == "crawl" && entry.Actor.Read("BINDED") != 0) return;
         IReadOnlyDictionary<string, MotionPose>? sample = entry.Clip?.Sample(entry.Frame);
         foreach (Bone bone in entry.Bones)
         {

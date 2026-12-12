@@ -281,6 +281,7 @@ public partial class NativeModsAudit : Node
         VerifySecondBind(live, bridge, player, hands, feet, bound, legs, tick);
         VerifyQteSuccess(live, bridge, player, tick);
         VerifyDrain(live, player, tick);
+        VerifyCrawl(new(live, player));
     }
 
     private void VerifyRopeCreature(GmWorld live, GmNativeBridge bridge, GmInstance player, string[] hands, string[] feet,
@@ -367,6 +368,7 @@ public partial class NativeModsAudit : Node
         double ankle = BoneState(live, player, ["FOOT3_ABOVE"])[0];
         var head = bridge.Services.Presentation.Sprites.FirstOrDefault(sprite => sprite.Owner == second.Id && sprite.Id == "rope.head");
         Expect(head is not null && Math.Abs(head.X - ankle) < .01, "the leg binder keeps the rope on the ankle after the failed qte");
+        VerifyCrawlQte(new(live, player), first.Id, second.Id);
         bridge.Services.Entities.Destroy(first.Id);
         bridge.Services.Entities.Destroy(second.Id);
         for (int frame = 0; frame < 10; frame++) tick();
@@ -406,6 +408,69 @@ public partial class NativeModsAudit : Node
         Expect((mask & 6) == 6, "the bound hand falls into the leg qte");
         Expect(live.Globals.ReadOr("BindMax").Number == 50, "the leg qte caps at twice the hand counter");
         return second;
+    }
+
+    private void VerifyCrawlQte(ActorContext player, int hands, int feet)
+    {
+        player.Write("BINDED", 1);
+        var torso = player.Part("BODY_BOTTOM")!;
+        torso.Write("Angle", 11);
+        player.World.Events!.PrepareFrame();
+        Expect(player.Call("ropebonds_bound").Int == 3 && torso.Read("Angle") == 11, "external qte owns the torso while both bindings stay active");
+        void CheckAnchor(int owner, string name)
+        {
+            var part = player.Part(name)!;
+            var rope = player.Services.Presentation.Sprites.Where(s => s.Owner == owner && s.Id.StartsWith("rope.head", StringComparison.Ordinal)).ToArray();
+            Expect(rope.Length == 2 && rope.All(s => Math.Abs(s.X - part.X) < .01 && Math.Abs(s.Y - part.Y) < .01), "external qte anchors both rope ends on " + name);
+        }
+        CheckAnchor(hands, "HAND3_ABOVE");
+        CheckAnchor(feet, "FOOT3_ABOVE");
+        player.Write("BINDED", 0);
+        player.World.Events.PrepareFrame();
+        Expect(torso.Read("Angle") < -80, "the crawling pose resumes after the external qte");
+    }
+
+    private void VerifyCrawl(ActorContext player)
+    {
+        var world = player.World;
+        var controller = NativeActorActions.Controller(player)!;
+        bool Blocked(string action) => player.Services.BeforeCode("objects/objController/3/" + action, new(controller))?.Handled == true;
+        bool InteractionBlocked() => player.Services.BeforeCode("objects/objControllableDoll/4/385/0", new(player.Instance))?.Handled == true;
+        player.Call("ropebonds_hands");
+        Expect(!Blocked("0/13") && !Blocked("0/18") && !InteractionBlocked(), "hand binding alone leaves movement and interaction available");
+        player.Call("ropebonds_feet");
+        Expect(Blocked("0/13") && Blocked("0/18") && Blocked("2/6") && InteractionBlocked(), "crawl stops movement, jump, shooting and interaction handlers");
+        world.Events!.PrepareFrame();
+        var torso = player.Part("BODY_BOTTOM")!;
+        double entryAngle = torso.Read("Angle");
+        Expect(entryAngle < -80, "crawl rotates the torso into a prone position");
+        var previous = player.Services.Frame;
+        int right = NativeActorActions.Key(player, 1);
+        player.Services.Frame = previous with { Input = new(new HashSet<int> { right }, new HashSet<int>(), new HashSet<int>()) };
+        double start = player.X;
+        player.Write("MotionNum", player.Read("RUN"));
+        for (int i = 0; i < 6; i++) world.Step();
+        double distance = 180 / world.Engine.Read("room_speed").Number;
+        Expect(Math.Abs(player.X - start - distance) < .01, $"crawl advances at 30 px/s, moved {player.X - start}, expected {distance}");
+        Expect(torso.Read("Angle") != entryAngle && torso.Read("Angle") < -80, "crawl animates through a native run state");
+        VerifyCrawlWall(player);
+        player.Services.Frame = previous;
+        player.Call("ropebonds_feet");
+        Expect(!Blocked("0/13") && !InteractionBlocked(), "leg release restores the controller and interaction");
+        player.Call("ropebonds_hands");
+    }
+
+    private void VerifyCrawlWall(ActorContext player)
+    {
+        var world = player.World;
+        var wall = world.Create(world.Constants["objBlock"].Int, player.X, player.Y, run: false);
+        world.Write(wall, "solid", 1);
+        world.Write(wall, "mask_index", world.Constants["sprMask"].Int);
+        world.Write(wall, "x", player.X + world.Bounds(player.Instance).Right + 2 - world.Bounds(wall).Left);
+        double start = player.X;
+        for (int i = 0; i < 6; i++) world.Step();
+        Expect(player.X - start <= 1.5 && !player.Call("place_free", player.X + 1, player.Y).Truth, "crawl stops at a solid block");
+        world.Call("instance_destroy", [], new(wall));
     }
 
     private void VerifyLegExtension(GmWorld live, GmInstance player, Action tick)

@@ -681,6 +681,7 @@ public sealed class RopeCreature : IEntityBehavior
 
     private (ActorContext Above, ActorContext Below)? Pair(ActorContext player)
     {
+        if (QteAnchor(player) is { } anchor) return (anchor, anchor);
         if (phase == Phase.Fall) return Parts(player, "FOOT3_ABOVE", "FOOT3_BELOW");
         if (heldFeet) return Parts(player, "FOOT3_ABOVE", "FOOT3_BELOW");
         if (heldHands) return Parts(player, "HAND3_ABOVE", "HAND3_BELOW");
@@ -694,8 +695,14 @@ public sealed class RopeCreature : IEntityBehavior
             ? (left, right)
             : null;
 
+    private ActorContext? QteAnchor(ActorContext player) =>
+        player.Read("BINDED") != 0 && constraints.Clip(player.Id, BindLayer.Feet) == "legs"
+            ? player.Part(heldFeet ? "FOOT3_ABOVE" : "HAND3_ABOVE")
+            : null;
+
     private (double X, double Y)? Anchor(ActorContext player)
     {
+        if (QteAnchor(player) is { } anchor) return (anchor.X, anchor.Y);
         if (heldFeet || phase == Phase.Fall) return constraints.BoundFeet(player.Id) ?? Feet(player);
         if (heldHands) return constraints.BoundHands(player.Id) ?? Hands(player);
         return constraints.BoundFeet(player.Id) ?? constraints.BoundHands(player.Id);

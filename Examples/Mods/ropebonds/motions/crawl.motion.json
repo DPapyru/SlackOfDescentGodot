@@ -1,0 +1,47 @@
+{
+  "FormatVersion": 1,
+  "Id": "ropebonds.crawl",
+  "Skeleton": "Nana",
+  "Entry": "crawl",
+  "Origin": "mod",
+  "Clips": [
+    {
+      "Id": "crawl",
+      "Duration": 36,
+      "Loop": true,
+      "Tracks": [
+        {
+          "Bone": "BODY_BOTTOM",
+          "Keys": [
+            { "Frame": 0, "X": -1, "Y": 47, "Angle": -87 },
+            { "Frame": 9, "X": 1, "Y": 44, "Angle": -84 },
+            { "Frame": 18, "X": 2, "Y": 48, "Angle": -90 },
+            { "Frame": 27, "X": 0, "Y": 49, "Angle": -92 },
+            { "Frame": 36, "X": -1, "Y": 47, "Angle": -87 }
+          ]
+        },
+        {
+          "Bone": "BODY_TOP",
+          "Keys": [
+            { "Frame": 0, "Angle": 6 },
+            { "Frame": 9, "Angle": -4 },
+            { "Frame": 18, "Angle": 4 },
+            { "Frame": 27, "Angle": 13 },
+            { "Frame": 36, "Angle": 6 }
+          ]
+        },
+        {
+          "Bone": "HEAD",
+          "Keys": [
+            { "Frame": 0, "Y": -18, "Angle": 38 },
+            { "Frame": 9, "Y": -18, "Angle": 30 },
+            { "Frame": 18, "Y": -18, "Angle": 29 },
+            { "Frame": 27, "Y": -18, "Angle": 44 },
+            { "Frame": 36, "Y": -18, "Angle": 38 }
+          ]
+        }
+      ]
+    }
+  ],
+  "States": [{ "Id": "crawl", "Clip": "crawl" }]
+}

@@ -18,6 +18,7 @@
         "Bind/BoneLayer.cs",
         "Bind/Crawl.cs",
         "Bind/LegDrain.cs",
+        "Bind/DeathShow.cs",
         "Bind/ConstraintService.cs",
         "Bind/BindProbe.cs",
         "Creature/VerletChain.cs",

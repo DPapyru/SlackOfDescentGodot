@@ -282,6 +282,7 @@ public partial class NativeModsAudit : Node
         VerifyQteSuccess(live, bridge, player, tick);
         VerifyDrain(live, player, tick);
         VerifyCrawl(new(live, player));
+        VerifyDeath(live, player, bridge, tick);
     }
 
     private void VerifyRopeCreature(GmWorld live, GmNativeBridge bridge, GmInstance player, string[] hands, string[] feet,
@@ -572,6 +573,68 @@ public partial class NativeModsAudit : Node
         globals.Write("EASY_QS", easy);
         globals.Write("PlayerHP", hp);
         globals.Write("PlayerST", stamina);
+    }
+
+    private void VerifyDeath(GmWorld live, GmInstance player, GmNativeBridge bridge, Action tick)
+    {
+        var instances = bridge.Services.Instances;
+        int cuts = instances.Count("objCutParts");
+        int particles = instances.Count("objFluid");
+        live.Globals.Write("config_Effect", 1);
+        live.Globals.Write("config_Blood", 0);
+        live.Globals.Write("PlayerHP", 1);
+        live.Globals.Write("PlayerST", 0);
+        live.Call("ropebonds_hands", [], new(player));
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 54; i++) tick();
+        Expect(live.Call("isGameOver", [], new(player)).Truth, "exhaustion reaches native game over");
+        Expect(instances.Count("objCutParts") == cuts && instances.Count("objFluid") == particles, "non-blood death leaves the limbs intact without particles");
+        VerifyDeadCrawl(new(live, player));
+        live.Call("ropebonds_feet", [], new(player));
+        live.Globals.Write("config_Blood", 1);
+        live.Globals.Write("PlayerHP", 5);
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 36 && live.Globals.ReadOr("PlayerHP").Number > 0; i++) tick();
+        Expect(live.Call("isGameOver", [], new(player)).Truth, "blood drain reaches native game over");
+        VerifyLimbSequence(live, player, bridge, tick, cuts);
+        for (int i = 0; i < 12; i++) tick();
+        Expect(instances.Count("objCutParts") == cuts + 4, "death effects only run once");
+        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 3, "death keeps the hand and leg layers bound");
+        VerifyDeadCrawl(new(live, player));
+    }
+
+    private void VerifyDeadCrawl(ActorContext player)
+    {
+        var previous = player.Services.Frame;
+        int left = NativeActorActions.Key(player, 0);
+        player.Services.Frame = previous with { Input = new(new HashSet<int> { left }, new HashSet<int>(), new HashSet<int>()) };
+        double start = player.X;
+        var torso = player.Part("BODY_BOTTOM")!;
+        double angle = torso.Read("Angle");
+        for (int i = 0; i < 5; i++) player.World.Step();
+        player.Services.Frame = previous;
+        Expect(Math.Abs(player.X - start) < .01, "game over disables crawl movement");
+        Expect(torso.Read("Angle") != angle && torso.Read("Angle") < -80, "game over keeps the prone animation active");
+    }
+
+    private void VerifyLimbSequence(GmWorld live, GmInstance player, GmNativeBridge bridge, Action tick, int cuts)
+    {
+        string[] tips = ["HAND3_ABOVE", "HAND3_BELOW", "FOOT3_ABOVE", "FOOT3_BELOW"];
+        var instances = bridge.Services.Instances;
+        int lastParticle = 0;
+        for (int i = 0; i < tips.Length; i++)
+        {
+            int frames = i == 0 ? 3 : 6;
+            for (int frame = 0; frame < frames; frame++) tick();
+            live.Events!.PrepareFrame();
+            Expect(instances.Count("objCutParts") == cuts + i + 1, "one tip separates every 0.1s " + tips[i]);
+            Expect(NativeCharacterBones.Resolve(live, player, tips[i])!.Scope.ReadOr("image_alpha").Number == 0, "the detached tip is hidden " + tips[i]);
+            Expect(NativeCharacterBones.Resolve(live, player, tips[i].Replace('3', '2'))!.Scope.ReadOr("image_alpha").Number > 0, "the preceding segment stays attached " + tips[i]);
+            int newest = instances.All("objFluid").Where(p => p.Read("image_blend") == live.Constants["COLOR_BLOOD"].Number)
+                .Select(p => p.Id).DefaultIfEmpty().Max();
+            Expect(newest > lastParticle, "fresh blood particles appear at separation " + tips[i]);
+            lastParticle = newest;
+        }
     }
 
     private static double[] BoneState(GmWorld world, GmInstance actor, string[] bones)

@@ -6,15 +6,25 @@ namespace RopeBonds;
 internal sealed class LegDrain(ActorContext actor)
 {
     private const double Interval = .5;
+    private DeathShow? death;
     private double nextDrain = actor.Services.Frame.GameTime + Interval;
     private double stamina = actor.World.Globals.ReadOr("PlayerST").Number;
 
     public void Tick()
     {
         if (!actor.Instance.Active) return;
+        double hp = actor.World.Globals.ReadOr("PlayerHP").Number;
+        if (hp > 0) Drain(hp);
+        if (actor.World.Globals.ReadOr("PlayerHP").Number <= 0)
+        {
+            death ??= new DeathShow(actor);
+            death.Tick();
+        }
+    }
+
+    private void Drain(double hp)
+    {
         var globals = actor.World.Globals;
-        double hp = globals.ReadOr("PlayerHP").Number;
-        if (hp <= 0) return;
         bool blood = globals.ReadOr("config_Blood").Truth;
         double current = globals.ReadOr("PlayerST").Number;
         stamina = blood ? current : Math.Min(stamina, current);

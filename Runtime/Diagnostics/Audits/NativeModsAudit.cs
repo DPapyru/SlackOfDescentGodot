@@ -578,7 +578,8 @@ public partial class NativeModsAudit : Node
     private void VerifyDeath(GmWorld live, GmInstance player, GmNativeBridge bridge, Action tick)
     {
         var instances = bridge.Services.Instances;
-        int cuts = instances.Count("objCutParts");
+        var existing = instances.All("objCutParts").Select(piece => piece.Id).ToHashSet();
+        int cuts = existing.Count;
         int particles = instances.Count("objFluid");
         live.Globals.Write("config_Effect", 1);
         live.Globals.Write("config_Blood", 0);
@@ -601,8 +602,26 @@ public partial class NativeModsAudit : Node
         Expect(instances.Count("objCutParts") == cuts + 4, "death effects only run once");
         Expect(live.Call("ropebonds_bound", [], new(player)).Int == 3, "death keeps the hand and leg layers bound");
         VerifyDeadCrawl(new(live, player));
+        VerifyCutCleanup(new(live, player), existing);
         live.Call("ropebonds_feet", [], new(player));
         live.Call("ropebonds_hands", [], new(player));
+    }
+
+    private void VerifyCutCleanup(ActorContext player, HashSet<int> existing)
+    {
+        var instances = player.Services.Instances;
+        player.World.Events!.PrepareFrame();
+        foreach (string tip in new[] { "HAND3_ABOVE", "HAND3_BELOW", "FOOT3_ABOVE", "FOOT3_BELOW" })
+            Expect(player.Part(tip)!.Read("image_alpha") == 0, "the detached tip stays hidden " + tip);
+        int sprites = player.World.Sprites.Count;
+        foreach (var piece in instances.All("objCutParts").Where(piece => !existing.Contains(piece.Id)))
+        {
+            int sprite = piece.Instance.Scope.ReadOr("sprite_index").Int;
+            Expect(player.World.Sprites.ContainsKey(sprite), "a detached tip uses a loaded sprite");
+            instances.Destroy(piece);
+            Expect(player.World.Sprites.ContainsKey(sprite), "destroying a detached tip preserves its sprite");
+        }
+        Expect(player.World.Sprites.Count == sprites, "cut cleanup leaves native sprites intact");
     }
 
     private void VerifyDeadCrawl(ActorContext player)

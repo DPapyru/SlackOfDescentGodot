@@ -278,6 +278,11 @@ public partial class NativeModsAudit : Node
         live.Call("ropebonds_legqte", [], new(player));
         Expect(Same(BoneState(live, player, feet), standing), "leg qte failure restores the standing entry pose");
         VerifyRopeCreature(live, bridge, player, hands, feet, bound, legs, tick, advance);
+        VerifySecondBind(live, bridge, player, hands, feet, bound, legs, tick);
+        VerifyQteSuccess(live, bridge, player, tick);
+        VerifyDrain(live, player, tick);
+        VerifyCrawl(new(live, player));
+        VerifyDeath(live, player, bridge, tick);
     }
 
     private void VerifyRopeCreature(GmWorld live, GmNativeBridge bridge, GmInstance player, string[] hands, string[] feet,
@@ -322,6 +327,8 @@ public partial class NativeModsAudit : Node
         creature.Y = player.Scope.ReadOr("y").Number;
         for (int attach = 0; attach < 30 && player.Scope.ReadOr("HALFBINDED").Number == 0; attach++) tick();
         Expect(player.Scope.ReadOr("HALFBINDED").Number == 1, "rope creature binds the standing player");
+        Expect(live.Globals.ReadOr("BindMax").Number == 25, "an unbound catch starts the hand qte");
+        Expect((live.Call("ropebonds_bound", [], new(player)).Int & 2) == 0, "the hand qte leaves the leg layer free");
         for (int frame = 0; frame < 180; frame++) tick();
         Expect(Matches(live, player, hands, bound), "failed qte binds the hand layer");
         live.Call("ropebonds_feet", [], new(player));
@@ -337,6 +344,318 @@ public partial class NativeModsAudit : Node
         for (int fade = 0; fade < 30; fade++) tick();
         Expect(bridge.Services.Entities.Query("ropebonds.creature").All(actor => actor.Id != creature.Id), "dead rope creature is destroyed after the fade");
         Expect(!bridge.Services.Presentation.Sprites.Any(sprite => sprite.Owner == creature.Id), "dead rope creature clears its rope visuals");
+        live.Call("ropebonds_feet", [], new(player));
+        live.Events!.PrepareFrame();
+        for (int frame = 0; frame < 5; frame++) tick();
+        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "the hand binder fixture releases the debug leg layer");
+        Expect(player.Scope.ReadOr("HALFBINDED").Number == 0, "the hand binder fixture clears the half bind flag");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void VerifySecondBind(GmWorld live, GmNativeBridge bridge, GmInstance player, string[] hands, string[] feet,
+        IReadOnlyDictionary<string, MotionPose> bound, IReadOnlyDictionary<string, MotionPose> legs, Action tick)
+    {
+        var first = BindHands(live, bridge, player, tick);
+        var second = StartLegQte(live, bridge, player, tick);
+        VerifyLegExtension(live, player, tick);
+        for (int frame = 0; frame < 16; frame++) tick();
+        int mask = live.Call("ropebonds_bound", [], new(player)).Int;
+        Expect(mask == 3, "a failed leg qte stacks both layers");
+        Expect(player.Scope.Values.ContainsKey("DOWN_0") && player.Scope.ReadOr("DOWN_0").Number != 0
+            && player.Scope.ReadOr("MotionNum").Number == player.Scope.ReadOr("DOWN_0").Number, "the failed leg qte keeps the player down");
+        live.Events!.PrepareFrame();
+        Expect(Matches(live, player, feet, legs), "the failed leg qte keeps the legs in the bound clip");
+        Expect(Matches(live, player, hands, bound), "the failed leg qte keeps the hands in the bound clip");
+        double ankle = BoneState(live, player, ["FOOT3_ABOVE"])[0];
+        var head = bridge.Services.Presentation.Sprites.FirstOrDefault(sprite => sprite.Owner == second.Id && sprite.Id == "rope.head");
+        Expect(head is not null && Math.Abs(head.X - ankle) < .01, "the leg binder keeps the rope on the ankle after the failed qte");
+        VerifyCrawlQte(new(live, player), first.Id, second.Id);
+        bridge.Services.Entities.Destroy(first.Id);
+        bridge.Services.Entities.Destroy(second.Id);
+        for (int frame = 0; frame < 10; frame++) tick();
+        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "destroying both binders releases both layers");
+    }
+
+    private ActorContext BindHands(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick)
+    {
+        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "the hand binder fixture released both layers");
+        Expect(player.Scope.ReadOr("HALFBINDED").Number == 0, "the hand binder fixture reset the half bind flag");
+        live.Events!.PrepareFrame();
+        for (int frame = 0; frame < 10; frame++) tick();
+        var first = bridge.Services.Entities.Spawn("ropebonds.creature", player.Scope.ReadOr("x").Number, player.Scope.ReadOr("y").Number);
+        for (int frame = 0; frame < 60 && player.Scope.ReadOr("HALFBINDED").Number == 0; frame++) tick();
+        Expect(player.Scope.ReadOr("HALFBINDED").Number == 1, "the second encounter starts with the hand qte");
+        Expect(live.Globals.ReadOr("BindMax").Number == 25, "the second encounter caps at the hand qte counter");
+        Expect((live.Call("ropebonds_bound", [], new(player)).Int & 2) == 0, "the second encounter leaves the leg layer free");
+        live.Events!.PrepareFrame();
+        double wrist = BoneState(live, player, ["HAND3_ABOVE"])[0];
+        var wristHead = bridge.Services.Presentation.Sprites.FirstOrDefault(sprite => sprite.Owner == first.Id && sprite.Id == "rope.head");
+        Expect(wristHead is not null && Math.Abs(wristHead.X - wrist) < .01, "the hand binder keeps the rope on the wrist");
+        for (int frame = 0; frame < 180; frame++) tick();
+        Expect((live.Call("ropebonds_bound", [], new(player)).Int & 1) == 1, "the failed hand qte binds the hand layer only");
+        return first;
+    }
+
+    private ActorContext StartLegQte(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick)
+    {
+        var second = bridge.Services.Entities.Spawn("ropebonds.creature", player.Scope.ReadOr("x").Number, player.Scope.ReadOr("y").Number);
+        int mask = 0;
+        for (int frame = 0; frame < 300; frame++)
+        {
+            tick();
+            mask = live.Call("ropebonds_bound", [], new(player)).Int;
+            if ((mask & 4) != 0) break;
+        }
+        Expect((mask & 6) == 6, "the bound hand falls into the leg qte");
+        Expect(live.Globals.ReadOr("BindMax").Number == 50, "the leg qte caps at twice the hand counter");
+        return second;
+    }
+
+    private void VerifyCrawlQte(ActorContext player, int hands, int feet)
+    {
+        player.Write("BINDED", 1);
+        var torso = player.Part("BODY_BOTTOM")!;
+        torso.Write("Angle", 11);
+        player.World.Events!.PrepareFrame();
+        Expect(player.Call("ropebonds_bound").Int == 3 && torso.Read("Angle") == 11, "external qte owns the torso while both bindings stay active");
+        void CheckAnchor(int owner, string name)
+        {
+            var part = player.Part(name)!;
+            var rope = player.Services.Presentation.Sprites.Where(s => s.Owner == owner && s.Id.StartsWith("rope.head", StringComparison.Ordinal)).ToArray();
+            Expect(rope.Length == 2 && rope.All(s => Math.Abs(s.X - part.X) < .01 && Math.Abs(s.Y - part.Y) < .01), "external qte anchors both rope ends on " + name);
+        }
+        CheckAnchor(hands, "HAND3_ABOVE");
+        CheckAnchor(feet, "FOOT3_ABOVE");
+        player.Write("BINDED", 0);
+        player.World.Events.PrepareFrame();
+        Expect(torso.Read("Angle") < -80, "the crawling pose resumes after the external qte");
+    }
+
+    private void VerifyCrawl(ActorContext player)
+    {
+        var world = player.World;
+        var controller = NativeActorActions.Controller(player)!;
+        bool Blocked(string action) => player.Services.BeforeCode("objects/objController/3/" + action, new(controller))?.Handled == true;
+        bool InteractionBlocked() => player.Services.BeforeCode("objects/objControllableDoll/4/385/0", new(player.Instance))?.Handled == true;
+        player.Call("ropebonds_hands");
+        Expect(!Blocked("0/13") && !Blocked("0/18") && !InteractionBlocked(), "hand binding alone leaves movement and interaction available");
+        player.Call("ropebonds_feet");
+        Expect(Blocked("0/13") && Blocked("0/18") && Blocked("2/6") && InteractionBlocked(), "crawl stops movement, jump, shooting and interaction handlers");
+        world.Events!.PrepareFrame();
+        var torso = player.Part("BODY_BOTTOM")!;
+        double entryAngle = torso.Read("Angle");
+        Expect(entryAngle < -80, "crawl rotates the torso into a prone position");
+        var previous = player.Services.Frame;
+        int right = NativeActorActions.Key(player, 1);
+        player.Services.Frame = previous with { Input = new(new HashSet<int> { right }, new HashSet<int>(), new HashSet<int>()) };
+        double start = player.X;
+        player.Write("MotionNum", player.Read("RUN"));
+        for (int i = 0; i < 6; i++) world.Step();
+        double distance = 180 / world.Engine.Read("room_speed").Number;
+        Expect(Math.Abs(player.X - start - distance) < .01, $"crawl advances at 30 px/s, moved {player.X - start}, expected {distance}");
+        Expect(torso.Read("Angle") != entryAngle && torso.Read("Angle") < -80, "crawl animates through a native run state");
+        VerifyCrawlWall(player);
+        player.Services.Frame = previous;
+        player.Call("ropebonds_feet");
+        Expect(!Blocked("0/13") && !InteractionBlocked(), "leg release restores the controller and interaction");
+        player.Call("ropebonds_hands");
+    }
+
+    private void VerifyCrawlWall(ActorContext player)
+    {
+        var world = player.World;
+        var wall = world.Create(world.Constants["objBlock"].Int, player.X, player.Y, run: false);
+        world.Write(wall, "solid", 1);
+        world.Write(wall, "mask_index", world.Constants["sprMask"].Int);
+        world.Write(wall, "x", player.X + world.Bounds(player.Instance).Right + 2 - world.Bounds(wall).Left);
+        double start = player.X;
+        for (int i = 0; i < 6; i++) world.Step();
+        Expect(player.X - start <= 1.5 && !player.Call("place_free", player.X + 1, player.Y).Truth, "crawl stops at a solid block");
+        world.Call("instance_destroy", [], new(wall));
+    }
+
+    private void VerifyLegExtension(GmWorld live, GmInstance player, Action tick)
+    {
+        var controller = NativeActorActions.Controller(new(live, player))!;
+        controller.Scope.Write("BindCounter", 7);
+        for (int frame = 0; frame < 3; frame++) tick();
+        Expect(controller.Scope.ReadOr("BindCounter").Number >= 7, "the leg qte keeps the progress it already has");
+        for (int frame = 3; frame < 144; frame++) tick();
+        Expect(controller.Scope.ReadOr("BindCounter").Number == 7, "leg progress persists until the midpoint");
+        for (int frame = 144; frame < 156; frame++) tick();
+        Expect(controller.Scope.ReadOr("BindCounter").Number == 0, "the leg qte clears progress at the midpoint");
+        Expect(live.Globals.ReadOr("BindMax").Number == 50, "the midpoint preserves the leg counter cap");
+        for (int press = 1; press <= 4; press++)
+        {
+            controller.Scope.Write("BindCounter", press * .5);
+            for (int frame = 0; frame < 4; frame++) tick();
+        }
+        for (int frame = 172; frame < 320; frame++) tick();
+        Expect((live.Call("ropebonds_bound", [], new(player)).Int & 4) == 4, "four presses extend the five second leg qte by 0.4s");
+        Expect(controller.Scope.ReadOr("BindCounter").Number == 2, "the midpoint does not clear progress twice");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void VerifyQteSuccess(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick)
+    {
+        var win = bridge.Services.Entities.Spawn("ropebonds.creature", player.Scope.ReadOr("x").Number, player.Scope.ReadOr("y").Number);
+        for (int frame = 0; frame < 60 && player.Scope.ReadOr("HALFBINDED").Number == 0; frame++) tick();
+        Expect(player.Scope.ReadOr("HALFBINDED").Number == 1, "the success check re-enters the hand qte");
+        NativeActorActions.Controller(new(live, player))!.Scope.Write("BindCounter", 25);
+        int handFree = live.Call("ropebonds_bound", [], new(player)).Int;
+        for (int frame = 0; frame < 10 && handFree != 0; frame++)
+        {
+            tick();
+            handFree = live.Call("ropebonds_bound", [], new(player)).Int;
+        }
+        Expect(handFree == 0, "a filled hand qte frees the player");
+        bridge.Services.Entities.Destroy(win.Id);
+        VerifyLegSuccess(live, bridge, player, tick, false);
+        VerifyLegSuccess(live, bridge, player, tick, true);
+    }
+
+    private void VerifyLegSuccess(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick, bool secondPhase)
+    {
+        for (int frame = 0; frame < 10; frame++) tick();
+        live.Call("ropebonds_hands", [], new(player));
+        live.Events!.PrepareFrame();
+        var roll = StartLegQte(live, bridge, player, tick);
+        if (secondPhase) VerifyLegExtension(live, player, tick);
+        NativeActorActions.Controller(new(live, player))!.Scope.Write("BindCounter", 50);
+        int mask = live.Call("ropebonds_bound", [], new(player)).Int;
+        for (int frame = 0; frame < 20 && mask != 1; frame++)
+        {
+            tick();
+            mask = live.Call("ropebonds_bound", [], new(player)).Int;
+        }
+        Expect(mask == 1, "a filled leg qte leaves only the hand layer mask=" + mask + " counter=" + (NativeActorActions.Controller(new(live, player))?.Scope.ReadOr("BindCounter").ToString() ?? "none") + " max=" + live.Globals.ReadOr("BindMax").Number);
+        bridge.Services.Entities.Destroy(roll.Id);
+        live.Call("ropebonds_hands", [], new(player));
+        for (int frame = 0; frame < 10; frame++) tick();
+    }
+
+    private void VerifyDrain(GmWorld live, GmInstance player, Action tick)
+    {
+        var globals = live.Globals;
+        var blood = globals.ReadOr("config_Blood");
+        var easy = globals.ReadOr("EASY_QS");
+        var hp = globals.ReadOr("PlayerHP");
+        var stamina = globals.ReadOr("PlayerST");
+        globals.Write("config_Blood", 1);
+        globals.Write("EASY_QS", 1);
+        globals.Write("PlayerHP", 100);
+        globals.Write("PlayerST", 100);
+        live.Call("ropebonds_legqte", [], new(player));
+        for (int i = 0; i < 40; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 100, "the leg qte does not drain health");
+        live.Call("ropebonds_legqte", [], new(player));
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 26; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 100, "leg drain waits half a second");
+        for (int i = 0; i < 8; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 95, "blood mode drains five hp on easy");
+        Expect(player.Scope.ReadOr("HALFBINDED").Truth && !player.Scope.ReadOr("BINDED").Truth, "drain preserves bind flags");
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 40; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 95, "releasing the leg layer stops drain");
+        globals.Write("config_Blood", 0);
+        globals.Write("EASY_QS", 0);
+        globals.Write("PlayerST", 6);
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 34; i++) tick();
+        Expect(globals.ReadOr("PlayerST").Number == 1 && globals.ReadOr("PlayerHP").Number == 95, "leg drain consumes stamina first");
+        for (int i = 0; i < 30; i++) tick();
+        Expect(globals.ReadOr("PlayerST").Number == 0 && globals.ReadOr("PlayerHP").Number == 95, "exhaustion clamps stamina without spillover");
+        for (int i = 0; i < 30; i++) tick();
+        Expect(globals.ReadOr("PlayerST").Number == 0 && globals.ReadOr("PlayerHP").Number == 93, "exhaustion prevents regeneration and costs two hp per half second");
+        live.Call("ropebonds_feet", [], new(player));
+        globals.Write("config_Blood", blood);
+        globals.Write("EASY_QS", easy);
+        globals.Write("PlayerHP", hp);
+        globals.Write("PlayerST", stamina);
+    }
+
+    private void VerifyDeath(GmWorld live, GmInstance player, GmNativeBridge bridge, Action tick)
+    {
+        var instances = bridge.Services.Instances;
+        var existing = instances.All("objCutParts").Select(piece => piece.Id).ToHashSet();
+        int cuts = existing.Count;
+        int particles = instances.Count("objFluid");
+        live.Globals.Write("config_Effect", 1);
+        live.Globals.Write("config_Blood", 0);
+        live.Globals.Write("PlayerHP", 1);
+        live.Globals.Write("PlayerST", 0);
+        live.Call("ropebonds_hands", [], new(player));
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 54; i++) tick();
+        Expect(live.Call("isGameOver", [], new(player)).Truth, "exhaustion reaches native game over");
+        Expect(instances.Count("objCutParts") == cuts && instances.Count("objFluid") == particles, "non-blood death leaves the limbs intact without particles");
+        VerifyDeadCrawl(new(live, player));
+        live.Call("ropebonds_feet", [], new(player));
+        live.Globals.Write("config_Blood", 1);
+        live.Globals.Write("PlayerHP", 5);
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 36 && live.Globals.ReadOr("PlayerHP").Number > 0; i++) tick();
+        Expect(live.Call("isGameOver", [], new(player)).Truth, "blood drain reaches native game over");
+        VerifyLimbSequence(live, player, bridge, tick, cuts);
+        for (int i = 0; i < 12; i++) tick();
+        Expect(instances.Count("objCutParts") == cuts + 4, "death effects only run once");
+        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 3, "death keeps the hand and leg layers bound");
+        VerifyDeadCrawl(new(live, player));
+        VerifyCutCleanup(new(live, player), existing);
+        live.Call("ropebonds_feet", [], new(player));
+        live.Call("ropebonds_hands", [], new(player));
+    }
+
+    private void VerifyCutCleanup(ActorContext player, HashSet<int> existing)
+    {
+        var instances = player.Services.Instances;
+        player.World.Events!.PrepareFrame();
+        foreach (string tip in new[] { "HAND3_ABOVE", "HAND3_BELOW", "FOOT3_ABOVE", "FOOT3_BELOW" })
+            Expect(player.Part(tip)!.Read("image_alpha") == 0, "the detached tip stays hidden " + tip);
+        int sprites = player.World.Sprites.Count;
+        foreach (var piece in instances.All("objCutParts").Where(piece => !existing.Contains(piece.Id)))
+        {
+            int sprite = piece.Instance.Scope.ReadOr("sprite_index").Int;
+            Expect(player.World.Sprites.ContainsKey(sprite), "a detached tip uses a loaded sprite");
+            instances.Destroy(piece);
+            Expect(player.World.Sprites.ContainsKey(sprite), "destroying a detached tip preserves its sprite");
+        }
+        Expect(player.World.Sprites.Count == sprites, "cut cleanup leaves native sprites intact");
+    }
+
+    private void VerifyDeadCrawl(ActorContext player)
+    {
+        var previous = player.Services.Frame;
+        int left = NativeActorActions.Key(player, 0);
+        player.Services.Frame = previous with { Input = new(new HashSet<int> { left }, new HashSet<int>(), new HashSet<int>()) };
+        double start = player.X;
+        var torso = player.Part("BODY_BOTTOM")!;
+        double angle = torso.Read("Angle");
+        for (int i = 0; i < 5; i++) player.World.Step();
+        player.Services.Frame = previous;
+        Expect(Math.Abs(player.X - start) < .01, "game over disables crawl movement");
+        Expect(torso.Read("Angle") != angle && torso.Read("Angle") < -80, "game over keeps the prone animation active");
+    }
+
+    private void VerifyLimbSequence(GmWorld live, GmInstance player, GmNativeBridge bridge, Action tick, int cuts)
+    {
+        string[] tips = ["HAND3_ABOVE", "HAND3_BELOW", "FOOT3_ABOVE", "FOOT3_BELOW"];
+        var instances = bridge.Services.Instances;
+        int lastParticle = 0;
+        for (int i = 0; i < tips.Length; i++)
+        {
+            int frames = i == 0 ? 3 : 6;
+            for (int frame = 0; frame < frames; frame++) tick();
+            live.Events!.PrepareFrame();
+            Expect(instances.Count("objCutParts") == cuts + i + 1, "one tip separates every 0.1s " + tips[i]);
+            Expect(NativeCharacterBones.Resolve(live, player, tips[i])!.Scope.ReadOr("image_alpha").Number == 0, "the detached tip is hidden " + tips[i]);
+            Expect(NativeCharacterBones.Resolve(live, player, tips[i].Replace('3', '2'))!.Scope.ReadOr("image_alpha").Number > 0, "the preceding segment stays attached " + tips[i]);
+            int newest = instances.All("objFluid").Where(p => p.Read("image_blend") == live.Constants["COLOR_BLOOD"].Number)
+                .Select(p => p.Id).DefaultIfEmpty().Max();
+            Expect(newest > lastParticle, "fresh blood particles appear at separation " + tips[i]);
+            lastParticle = newest;
+        }
     }
 
     private static double[] BoneState(GmWorld world, GmInstance actor, string[] bones)

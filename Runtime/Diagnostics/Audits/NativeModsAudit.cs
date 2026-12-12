@@ -601,6 +601,8 @@ public partial class NativeModsAudit : Node
         Expect(instances.Count("objCutParts") == cuts + 4, "death effects only run once");
         Expect(live.Call("ropebonds_bound", [], new(player)).Int == 3, "death keeps the hand and leg layers bound");
         VerifyDeadCrawl(new(live, player));
+        live.Call("ropebonds_feet", [], new(player));
+        live.Call("ropebonds_hands", [], new(player));
     }
 
     private void VerifyDeadCrawl(ActorContext player)

@@ -42,12 +42,8 @@ internal sealed class DeathShow(ActorContext actor)
         piece.Write("vspeed", -8);
         piece.Write("hspeed", Random.Shared.NextDouble() * -10 * actor.Read("Direction"));
         piece.Write("gravity", .9);
-        piece.Write("width", 3);
-        piece.Write("height", 3);
-        piece.Write("offsetx", 1);
-        piece.Write("offsety", 1);
+        piece.Write("mask", -1);
         piece.Write("blood", 1);
-        actor.Services.Instances.UserEvent(piece, 0);
         tip.Write("image_alpha", 0);
         actor.Call("Fluid", tip.X, tip.Y, actor.World.Constants["COLOR_BLOOD"], 24, 5, 15, 0, 360, .5);
     }

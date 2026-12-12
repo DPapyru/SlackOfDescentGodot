@@ -11,6 +11,7 @@ public sealed class BoneLayer(string prefix)
     private sealed record Entry(ActorContext Actor, List<Bone> Bones, NativePoseService.Snapshot? Pose, MotionClip? Clip)
     {
         public double Frame;
+        public readonly LegDrain? Drain = Clip?.Id == "legs" ? new(Actor) : null;
     }
     private readonly Dictionary<int, Entry> entries = new();
     private readonly Dictionary<int, (double X, double Y, double Angle)> written = new();
@@ -87,6 +88,7 @@ public sealed class BoneLayer(string prefix)
             if (entry.Actor.Instance.Destroyed) { entries.Remove(id); continue; }
             if (entry.Clip is { } clip) entry.Frame = clip.Loop ? (entry.Frame + 1) % Math.Max(1, clip.Duration) : Math.Min(entry.Frame + 1, clip.Duration);
             Restore(entry);
+            entry.Drain?.Tick();
         }
     }
 

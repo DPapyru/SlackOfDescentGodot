@@ -16,6 +16,7 @@
         "RopeBondsMod.cs",
         "Bind/BindLayer.cs",
         "Bind/BoneLayer.cs",
+        "Bind/LegDrain.cs",
         "Bind/ConstraintService.cs",
         "Bind/BindProbe.cs",
         "Creature/VerletChain.cs",

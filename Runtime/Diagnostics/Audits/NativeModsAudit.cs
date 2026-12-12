@@ -280,6 +280,7 @@ public partial class NativeModsAudit : Node
         VerifyRopeCreature(live, bridge, player, hands, feet, bound, legs, tick, advance);
         VerifySecondBind(live, bridge, player, hands, feet, bound, legs, tick);
         VerifyQteSuccess(live, bridge, player, tick);
+        VerifyDrain(live, player, tick);
     }
 
     private void VerifyRopeCreature(GmWorld live, GmNativeBridge bridge, GmInstance player, string[] hands, string[] feet,
@@ -465,6 +466,47 @@ public partial class NativeModsAudit : Node
         bridge.Services.Entities.Destroy(roll.Id);
         live.Call("ropebonds_hands", [], new(player));
         for (int frame = 0; frame < 10; frame++) tick();
+    }
+
+    private void VerifyDrain(GmWorld live, GmInstance player, Action tick)
+    {
+        var globals = live.Globals;
+        var blood = globals.ReadOr("config_Blood");
+        var easy = globals.ReadOr("EASY_QS");
+        var hp = globals.ReadOr("PlayerHP");
+        var stamina = globals.ReadOr("PlayerST");
+        globals.Write("config_Blood", 1);
+        globals.Write("EASY_QS", 1);
+        globals.Write("PlayerHP", 100);
+        globals.Write("PlayerST", 100);
+        live.Call("ropebonds_legqte", [], new(player));
+        for (int i = 0; i < 40; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 100, "the leg qte does not drain health");
+        live.Call("ropebonds_legqte", [], new(player));
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 26; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 100, "leg drain waits half a second");
+        for (int i = 0; i < 8; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 95, "blood mode drains five hp on easy");
+        Expect(player.Scope.ReadOr("HALFBINDED").Truth && !player.Scope.ReadOr("BINDED").Truth, "drain preserves bind flags");
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 40; i++) tick();
+        Expect(globals.ReadOr("PlayerHP").Number == 95, "releasing the leg layer stops drain");
+        globals.Write("config_Blood", 0);
+        globals.Write("EASY_QS", 0);
+        globals.Write("PlayerST", 6);
+        live.Call("ropebonds_feet", [], new(player));
+        for (int i = 0; i < 34; i++) tick();
+        Expect(globals.ReadOr("PlayerST").Number == 1 && globals.ReadOr("PlayerHP").Number == 95, "leg drain consumes stamina first");
+        for (int i = 0; i < 30; i++) tick();
+        Expect(globals.ReadOr("PlayerST").Number == 0 && globals.ReadOr("PlayerHP").Number == 95, "exhaustion clamps stamina without spillover");
+        for (int i = 0; i < 30; i++) tick();
+        Expect(globals.ReadOr("PlayerST").Number == 0 && globals.ReadOr("PlayerHP").Number == 93, "exhaustion prevents regeneration and costs two hp per half second");
+        live.Call("ropebonds_feet", [], new(player));
+        globals.Write("config_Blood", blood);
+        globals.Write("EASY_QS", easy);
+        globals.Write("PlayerHP", hp);
+        globals.Write("PlayerST", stamina);
     }
 
     private static double[] BoneState(GmWorld world, GmInstance actor, string[] bones)

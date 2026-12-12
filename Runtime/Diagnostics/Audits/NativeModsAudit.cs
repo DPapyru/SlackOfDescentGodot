@@ -352,6 +352,28 @@ public partial class NativeModsAudit : Node
     private void VerifySecondBind(GmWorld live, GmNativeBridge bridge, GmInstance player, string[] hands, string[] feet,
         IReadOnlyDictionary<string, MotionPose> bound, IReadOnlyDictionary<string, MotionPose> legs, Action tick)
     {
+        var first = BindHands(live, bridge, player, tick);
+        var second = StartLegQte(live, bridge, player, tick);
+        VerifyLegExtension(live, player, tick);
+        for (int frame = 0; frame < 16; frame++) tick();
+        int mask = live.Call("ropebonds_bound", [], new(player)).Int;
+        Expect(mask == 3, "a failed leg qte stacks both layers");
+        Expect(player.Scope.Values.ContainsKey("DOWN_0") && player.Scope.ReadOr("DOWN_0").Number != 0
+            && player.Scope.ReadOr("MotionNum").Number == player.Scope.ReadOr("DOWN_0").Number, "the failed leg qte keeps the player down");
+        live.Events!.PrepareFrame();
+        Expect(Matches(live, player, feet, legs), "the failed leg qte keeps the legs in the bound clip");
+        Expect(Matches(live, player, hands, bound), "the failed leg qte keeps the hands in the bound clip");
+        double ankle = BoneState(live, player, ["FOOT3_ABOVE"])[0];
+        var head = bridge.Services.Presentation.Sprites.FirstOrDefault(sprite => sprite.Owner == second.Id && sprite.Id == "rope.head");
+        Expect(head is not null && Math.Abs(head.X - ankle) < .01, "the leg binder keeps the rope on the ankle after the failed qte");
+        bridge.Services.Entities.Destroy(first.Id);
+        bridge.Services.Entities.Destroy(second.Id);
+        for (int frame = 0; frame < 10; frame++) tick();
+        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "destroying both binders releases both layers");
+    }
+
+    private ActorContext BindHands(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick)
+    {
         Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "the hand binder fixture released both layers");
         Expect(player.Scope.ReadOr("HALFBINDED").Number == 0, "the hand binder fixture reset the half bind flag");
         live.Events!.PrepareFrame();
@@ -367,6 +389,11 @@ public partial class NativeModsAudit : Node
         Expect(wristHead is not null && Math.Abs(wristHead.X - wrist) < .01, "the hand binder keeps the rope on the wrist");
         for (int frame = 0; frame < 180; frame++) tick();
         Expect((live.Call("ropebonds_bound", [], new(player)).Int & 1) == 1, "the failed hand qte binds the hand layer only");
+        return first;
+    }
+
+    private ActorContext StartLegQte(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick)
+    {
         var second = bridge.Services.Entities.Spawn("ropebonds.creature", player.Scope.ReadOr("x").Number, player.Scope.ReadOr("y").Number);
         int mask = 0;
         for (int frame = 0; frame < 300; frame++)
@@ -377,22 +404,7 @@ public partial class NativeModsAudit : Node
         }
         Expect((mask & 6) == 6, "the bound hand falls into the leg qte");
         Expect(live.Globals.ReadOr("BindMax").Number == 50, "the leg qte caps at twice the hand counter");
-        VerifyLegExtension(live, player, tick);
-        for (int frame = 0; frame < 16; frame++) tick();
-        mask = live.Call("ropebonds_bound", [], new(player)).Int;
-        Expect(mask == 3, "a failed leg qte stacks both layers");
-        Expect(player.Scope.Values.ContainsKey("DOWN_0") && player.Scope.ReadOr("DOWN_0").Number != 0
-            && player.Scope.ReadOr("MotionNum").Number == player.Scope.ReadOr("DOWN_0").Number, "the failed leg qte keeps the player down");
-        live.Events!.PrepareFrame();
-        Expect(Matches(live, player, feet, legs), "the failed leg qte keeps the legs in the bound clip");
-        Expect(Matches(live, player, hands, bound), "the failed leg qte keeps the hands in the bound clip");
-        double ankle = BoneState(live, player, ["FOOT3_ABOVE"])[0];
-        var head = bridge.Services.Presentation.Sprites.FirstOrDefault(sprite => sprite.Owner == second.Id && sprite.Id == "rope.head");
-        Expect(head is not null && Math.Abs(head.X - ankle) < .01, "the leg binder keeps the rope on the ankle after the failed qte");
-        bridge.Services.Entities.Destroy(first.Id);
-        bridge.Services.Entities.Destroy(second.Id);
-        for (int frame = 0; frame < 10; frame++) tick();
-        Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "destroying both binders releases both layers");
+        return second;
     }
 
     private void VerifyLegExtension(GmWorld live, GmInstance player, Action tick)
@@ -440,18 +452,10 @@ public partial class NativeModsAudit : Node
         for (int frame = 0; frame < 10; frame++) tick();
         live.Call("ropebonds_hands", [], new(player));
         live.Events!.PrepareFrame();
-        var roll = bridge.Services.Entities.Spawn("ropebonds.creature", player.Scope.ReadOr("x").Number, player.Scope.ReadOr("y").Number);
-        int mask = 0;
-        for (int frame = 0; frame < 300; frame++)
-        {
-            tick();
-            mask = live.Call("ropebonds_bound", [], new(player)).Int;
-            if ((mask & 4) != 0) break;
-        }
-        Expect((mask & 4) == 4, "the leg success check reaches the leg qte");
+        var roll = StartLegQte(live, bridge, player, tick);
         if (secondPhase) VerifyLegExtension(live, player, tick);
         NativeActorActions.Controller(new(live, player))!.Scope.Write("BindCounter", 50);
-        mask = live.Call("ropebonds_bound", [], new(player)).Int;
+        int mask = live.Call("ropebonds_bound", [], new(player)).Int;
         for (int frame = 0; frame < 20 && mask != 1; frame++)
         {
             tick();

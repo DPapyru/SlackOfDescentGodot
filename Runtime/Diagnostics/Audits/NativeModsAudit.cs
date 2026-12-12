@@ -377,13 +377,8 @@ public partial class NativeModsAudit : Node
         }
         Expect((mask & 6) == 6, "the bound hand falls into the leg qte");
         Expect(live.Globals.ReadOr("BindMax").Number == 50, "the leg qte caps at twice the hand counter");
-        var controller = NativeActorActions.Controller(new(live, player))!;
-        controller.Scope.Write("BindCounter", 7);
-        for (int frame = 0; frame < 3; frame++) tick();
-        Expect(controller.Scope.ReadOr("BindCounter").Number >= 7, "the leg qte keeps the progress it already has");
-        for (int frame = 0; frame < 180; frame++) tick();
-        Expect((live.Call("ropebonds_bound", [], new(player)).Int & 4) == 4, "the leg qte still runs after half its hand window");
-        for (int frame = 0; frame < 150; frame++) tick();
+        VerifyLegExtension(live, player, tick);
+        for (int frame = 0; frame < 16; frame++) tick();
         mask = live.Call("ropebonds_bound", [], new(player)).Int;
         Expect(mask == 3, "a failed leg qte stacks both layers");
         Expect(player.Scope.Values.ContainsKey("DOWN_0") && player.Scope.ReadOr("DOWN_0").Number != 0
@@ -398,6 +393,27 @@ public partial class NativeModsAudit : Node
         bridge.Services.Entities.Destroy(second.Id);
         for (int frame = 0; frame < 10; frame++) tick();
         Expect(live.Call("ropebonds_bound", [], new(player)).Int == 0, "destroying both binders releases both layers");
+    }
+
+    private void VerifyLegExtension(GmWorld live, GmInstance player, Action tick)
+    {
+        var controller = NativeActorActions.Controller(new(live, player))!;
+        controller.Scope.Write("BindCounter", 7);
+        for (int frame = 0; frame < 3; frame++) tick();
+        Expect(controller.Scope.ReadOr("BindCounter").Number >= 7, "the leg qte keeps the progress it already has");
+        for (int frame = 3; frame < 144; frame++) tick();
+        Expect(controller.Scope.ReadOr("BindCounter").Number == 7, "leg progress persists until the midpoint");
+        for (int frame = 144; frame < 156; frame++) tick();
+        Expect(controller.Scope.ReadOr("BindCounter").Number == 0, "the leg qte clears progress at the midpoint");
+        Expect(live.Globals.ReadOr("BindMax").Number == 50, "the midpoint preserves the leg counter cap");
+        for (int press = 1; press <= 4; press++)
+        {
+            controller.Scope.Write("BindCounter", press * .5);
+            for (int frame = 0; frame < 4; frame++) tick();
+        }
+        for (int frame = 172; frame < 320; frame++) tick();
+        Expect((live.Call("ropebonds_bound", [], new(player)).Int & 4) == 4, "four presses extend the five second leg qte by 0.4s");
+        Expect(controller.Scope.ReadOr("BindCounter").Number == 2, "the midpoint does not clear progress twice");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -415,6 +431,12 @@ public partial class NativeModsAudit : Node
         }
         Expect(handFree == 0, "a filled hand qte frees the player");
         bridge.Services.Entities.Destroy(win.Id);
+        VerifyLegSuccess(live, bridge, player, tick, false);
+        VerifyLegSuccess(live, bridge, player, tick, true);
+    }
+
+    private void VerifyLegSuccess(GmWorld live, GmNativeBridge bridge, GmInstance player, Action tick, bool secondPhase)
+    {
         for (int frame = 0; frame < 10; frame++) tick();
         live.Call("ropebonds_hands", [], new(player));
         live.Events!.PrepareFrame();
@@ -427,6 +449,7 @@ public partial class NativeModsAudit : Node
             if ((mask & 4) != 0) break;
         }
         Expect((mask & 4) == 4, "the leg success check reaches the leg qte");
+        if (secondPhase) VerifyLegExtension(live, player, tick);
         NativeActorActions.Controller(new(live, player))!.Scope.Write("BindCounter", 50);
         mask = live.Call("ropebonds_bound", [], new(player)).Int;
         for (int frame = 0; frame < 20 && mask != 1; frame++)

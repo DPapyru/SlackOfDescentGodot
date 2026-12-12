@@ -56,6 +56,7 @@ public sealed class RopeCreature : IEntityBehavior
     private int gishiIndex, savedBindBy, faceStep = -1;
     private BindLayer qteLayer;
     private double qteWindow = QteWindow;
+    private bool secondPhase;
     private bool muguPlayed, anchorSeen;
     private bool grounded, jumping;
     private Phase phase;
@@ -349,6 +350,7 @@ public sealed class RopeCreature : IEntityBehavior
         phase = Phase.LegQte;
         qteLayer = BindLayer.Feet;
         qteWindow = LegQteWindow;
+        secondPhase = false;
         qteTime = 0;
         qteStart = player.Services.Frame.GameTime;
         nextGishi = 0;
@@ -418,15 +420,21 @@ public sealed class RopeCreature : IEntityBehavior
             return;
         }
         Hold(player);
+        UpdateCounter(player, controller);
+    }
+
+    private void UpdateCounter(ActorContext player, GmInstance current)
+    {
         double bindMax = BindMax(player, qteLayer);
         player.World.Globals.Write("BindMax", bindMax);
         qteTime = player.Services.Frame.GameTime - qteStart;
-        double counter = controller.Scope.ReadOr("BindCounter").Number;
+        double counter = current.Scope.ReadOr("BindCounter").Number;
         if (counter >= bindMax)
         {
             FinishQte(player, true);
             return;
         }
+        if (phase == Phase.LegQte) counter = AdvanceLegQte(current, counter);
         if (qteTime >= qteWindow)
         {
             FinishQte(player, false);
@@ -434,6 +442,18 @@ public sealed class RopeCreature : IEntityBehavior
         }
         StruggleVoice(player, counter);
         lastCounter = counter;
+    }
+
+    private double AdvanceLegQte(GmInstance current, double counter)
+    {
+        if (!secondPhase && qteTime >= LegQteWindow / 2)
+        {
+            secondPhase = true;
+            current.Scope.Write("BindCounter", 0);
+            return 0;
+        }
+        if (secondPhase && counter > lastCounter) qteWindow += .1;
+        return counter;
     }
 
     private void StruggleVoice(ActorContext player, double counter)

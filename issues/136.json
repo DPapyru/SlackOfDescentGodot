@@ -1,10 +1,10 @@
 {
   "title": "Mod：蠕动爬行",
   "body": "## AI回复\n\n## Parent\n\n#128\n\n## What to build\n\n腿绑后角色趴地蠕动爬行：方向键驱动、速度约 0.5px/帧，撞墙停下；不能跳、不能开枪、不能交互；爬行姿态覆盖角色的全部非 QTE 状态机状态。爬行中若触发 QTE，手脚两层保持捆绑，绳子锚点改挂 ABOVE 侧肢体。\n\n## Acceptance criteria\n\n- [ ] 方向键可控制爬行，速度约 30px/s；撞墙停下\n- [ ] 腿绑期间不能跳、不能开枪、不能交互\n- [ ] 原生状态切换（走、跑、跳、受击）都被爬行姿态覆盖\n- [ ] 爬行中触发 QTE 时两层保持，绳子挂在 ABOVE 侧\n- [ ] 手绑单层时仍能正常走跑跳（不回归）\n\n## Blocked by\n\n- #133 Mod：腿部 QTE 与摔倒入场\n",
-  "state": "OPEN",
+  "state": "CLOSED",
   "createdAt": "2026-11-21T03:02:36Z",
-  "updatedAt": "2026-11-21T08:00:48Z",
-  "closedAt": null,
+  "updatedAt": "2026-12-12T14:59:27Z",
+  "closedAt": "2026-12-12T14:59:27Z",
   "author": {
     "login": "DPapyru"
   },

@@ -583,36 +583,36 @@
   {
     "number": 122,
     "title": "Runtime：增加绘制前 frame.prepare 生命周期事件",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T06:22:57Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:42Z",
     "file": "issues/122.json"
   },
   {
     "number": 123,
     "title": "RopeBonds 收尾：原版运动、绑定姿势、QTE、禁枪及展示归属",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T06:22:59Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:43Z",
     "file": "issues/123.json"
   },
   {
     "number": 124,
     "title": "Runtime：修复暂停菜单视口变换与背景截图单位",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T06:23:01Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:44Z",
     "file": "issues/124.json"
   },
   {
     "number": 125,
     "title": "Runtime：允许 Mod 在碰撞前取消原版拾取处理",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T06:23:03Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:44Z",
     "file": "issues/125.json"
   },
   {
     "number": 128,
     "title": "Mod: 改进: 对于捆绑Mod的再度扩展",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T08:01:09Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:24Z",
     "file": "issues/128.json"
   },
   {
@@ -639,8 +639,8 @@
   {
     "number": 132,
     "title": "Mod：绳生物受击与击杀",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T03:02:26Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:25Z",
     "file": "issues/132.json"
   },
   {
@@ -653,36 +653,36 @@
   {
     "number": 134,
     "title": "Mod：腿部 QTE 半程机制",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T03:02:32Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:26Z",
     "file": "issues/134.json"
   },
   {
     "number": 135,
     "title": "Mod：腿绑掉血与叫声",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T03:02:34Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:26Z",
     "file": "issues/135.json"
   },
   {
     "number": 136,
     "title": "Mod：蠕动爬行",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T08:00:48Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:27Z",
     "file": "issues/136.json"
   },
   {
     "number": 137,
     "title": "Mod：HP 归零的死亡演出",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T03:02:38Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:27Z",
     "file": "issues/137.json"
   },
   {
     "number": 138,
     "title": "全链路验收与门禁收口",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T03:02:41Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:28Z",
     "file": "issues/138.json"
   },
   {
@@ -702,8 +702,8 @@
   {
     "number": 146,
     "title": "Mod：手绑 QTE 进度条不涨，三坑地图未同步测试布局（人工验收）",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T05:57:19Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:28Z",
     "file": "issues/146.json"
   },
   {
@@ -716,8 +716,8 @@
   {
     "number": 152,
     "title": "逻辑bug: 绳生物的捆绑行为与预期不一致,详情看body",
-    "state": "OPEN",
-    "updatedAt": "2026-11-21T09:07:42Z",
+    "state": "CLOSED",
+    "updatedAt": "2026-12-12T14:59:29Z",
     "file": "issues/152.json"
   },
   {
